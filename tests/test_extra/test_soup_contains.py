@@ -307,3 +307,39 @@ class TestSoupContains(util.TestCase):
             # Verify some things
             self.assertTrue(len(w) == 1)
             self.assertTrue(issubclass(w[-1].category, FutureWarning))
+
+    def test_contains_unclosed_quote(self):
+        """Test contains with an unclosed quoted value fails for syntax error, not timeout error."""
+
+        import platform
+
+        patterns = (
+            'span:-soup-contains("' + ('x' * 300),
+            "span:-soup-contains('" + ('x' * 300),
+            'span:-soup-contains-own("' + ('x' * 300)
+        )
+
+        if platform.system() == 'Windows':
+            for pattern in patterns:
+                with self.assertRaises(sv.SelectorSyntaxError):
+                    sv.compile(pattern)
+        else:
+            import signal
+
+            def timeout_handler(signum, frame):
+                raise TimeoutError
+
+            signal.signal(signal.SIGALRM, timeout_handler)
+            signal.alarm(3)
+
+            passed = False
+            try:
+                for pattern in patterns:
+                    with self.assertRaises(sv.SelectorSyntaxError):
+                        sv.compile(pattern)
+                passed = True
+            except TimeoutError:
+                pass
+            finally:
+                signal.alarm(0)
+            self.assertTrue(passed)
